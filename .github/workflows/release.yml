@@ -29,4 +29,10 @@ jobs:
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" target/release/smooth.exe --verify-tag --title "Smooth ${TAG#v}" --notes-file notes.md
+      # A release published on the website is there before the program is, and only lacks the file.
+      - run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" target/release/smooth.exe --clobber
+          else
+            gh release create "$TAG" target/release/smooth.exe --verify-tag --title "Smooth ${TAG#v}" --notes-file notes.md
+          fi
