@@ -1,7 +1,12 @@
 name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to attach the program to
+        required: true
 
 permissions:
   contents: write
@@ -14,9 +19,11 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - name: The tag, the program and the changelog agree
         run: |
           v="${TAG#v}"
