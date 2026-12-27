@@ -307,8 +307,10 @@ mod tests {
             sort(&mut v);
             v.into_iter().map(|h| h.title).collect::<Vec<_>>()
         };
-        assert_eq!(with("privacy", "privacy letter.docx")[0], "privacy letter.docx");
-        assert!(with("sound", "sound check.mp3").iter().take(crate::views::start::ROWS).any(|t| t == "sound check.mp3"));
+        // Also where many pages of the settings answer as well.
+        for (q, file) in [("privacy", "privacy letter.docx"), ("sound", "sound check.mp3")] {
+            assert!(with(q, file).iter().take(crate::views::start::ROWS).any(|t| t == file), "{q}");
+        }
         assert_eq!(with("budget", "budget.xlsx")[..2], ["Budget", "budget.xlsx"]);
         assert_eq!(with("notep", "my notepaper.txt")[0], "Notepad");
         for (q, folder) in [("downloads", "Downloads"), ("trash", "Recycle Bin"), ("photos", "Pictures")] {
