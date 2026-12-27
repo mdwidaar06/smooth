@@ -110,9 +110,16 @@ pub fn pins_changed(st: &mut State) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
 }
-pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
+/// How well the name of a file answers the question. Between two equal names the app is meant more often. What the index
+/// found by rules of its own stays at the end.
+fn file_score(query: &str, name: &str) -> i32 {
+    // Without the ending: "budget" is all of "budget.xlsx".
+    let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+    search::score(query, name).max(search::score(query, stem)).map_or(60, |s| (s - 60).max(60))
+}
+pub fn file_hit(f: &smooth_platform::files::Hit, query: &str) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
+    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), file_score(query, &f.name));
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
     h
 }
@@ -175,6 +182,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     for (s, (kind, name, _, url)) in more.into_iter().take(MORE_PAGES) {
         let (sub, what) = if *kind == pages::Kind::Tool { ("Windows", tr("App")) } else { (tr("Windows settings"), tr("Settings")) };
         v.push(hit(name, sub, IconRef::Glyph(glyph(*kind)), what, Act::Url(url.to_string()), s - 50));
+    }
+    for (name, also, at) in pages::FOLDERS {
+        if let Some(s) = pages::score(q, name, also) {
+            v.push(hit(name, "Windows", IconRef::Glyph(g::FOLDER), tr("Folder"), Act::Url(at.to_string()), s - 40));
+        }
     }
     for w in &st.wins {
         if q.chars().count() >= 3 {
@@ -284,11 +296,30 @@ mod tests {
     fn the_web_is_always_an_option() {
         assert!(results(&state(), "zzzz").iter().any(|h| matches!(&h.act, Act::Url(u) if u.contains("zzzz"))));
     }
+    /// Files used to come after everything else, below the last row that is shown.
+    #[test]
+    fn files_and_folders_are_seen() {
+        let mut st = state();
+        st.apps.push(smooth_platform::apps::App { id: "budget".into(), name: "Budget".into(), ..Default::default() });
+        let with = |q: &str, name: &str| {
+            let mut v = results(&st, q);
+            v.push(file_hit(&smooth_platform::files::Hit { name: name.into(), path: format!(r"C:\{name}"), folder: false }, q));
+            sort(&mut v);
+            v.into_iter().map(|h| h.title).collect::<Vec<_>>()
+        };
+        assert_eq!(with("privacy", "privacy letter.docx")[0], "privacy letter.docx");
+        assert!(with("sound", "sound check.mp3").iter().take(crate::views::start::ROWS).any(|t| t == "sound check.mp3"));
+        assert_eq!(with("budget", "budget.xlsx")[..2], ["Budget", "budget.xlsx"]);
+        assert_eq!(with("notep", "my notepaper.txt")[0], "Notepad");
+        for (q, folder) in [("downloads", "Downloads"), ("trash", "Recycle Bin"), ("photos", "Pictures")] {
+            assert_eq!(results(&st, q)[0].title, folder, "{q}");
+        }
+    }
     #[test]
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();
         let mut prev = results(&st, "notep");
-        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
+        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }, "notep"));
         st.apps.retain(|a| a.id != "notepad");
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));

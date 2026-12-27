@@ -165,6 +165,21 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (Tool, "System protection", "restore point", "SystemPropertiesProtection.exe"),
 ];
 
+/// Folders everybody has. Windows knows where they are, also when they were moved.
+pub const FOLDERS: &[(&str, &str, &str)] = &[
+    ("Downloads", "downloaded files folder", "shell:Downloads"),
+    ("Documents", "my files folder", "shell:Personal"),
+    ("Desktop", "folder", "shell:Desktop"),
+    ("Pictures", "photos images folder", "shell:My Pictures"),
+    ("Screenshots", "screen captures pictures folder", "shell:Screenshots"),
+    ("Music", "songs folder", "shell:My Music"),
+    ("Videos", "movies folder", "shell:My Video"),
+    ("This PC", "my computer drives disks", "shell:MyComputerFolder"),
+    ("Recycle Bin", "trash deleted files restore", "shell:RecycleBinFolder"),
+    ("Startup folder", "autostart programs", "shell:Startup"),
+    ("Home folder", "user profile", "shell:Profile"),
+];
+
 /// Other words for the main pages, by address.
 const ALSO: &[(&str, &str)] = &[
     ("ms-settings:display", "resolution scale brightness hdr monitor screen rotation orientation"),

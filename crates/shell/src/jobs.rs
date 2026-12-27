@@ -306,11 +306,15 @@ pub fn files(link: &Link, query: String) {
         if current() {
             link.send(Msg::Files(query.clone(), hits.clone()));
         }
-        if hits.len() < MAX && current() {
-            let more = os::files::elsewhere(&query, MAX - hits.len());
-            if !more.is_empty() && current() {
-                hits.extend(more);
-                link.send(Msg::Files(query, hits));
+        // The index has the newest first and may lack a folder; looking for ourselves finds the closest names.
+        for more in [|q: &str, go: &dyn Fn() -> bool| os::files::look(q, MAX, go), |q: &str, _: &dyn Fn() -> bool| os::files::elsewhere(q, MAX)] {
+            if !current() {
+                return;
+            }
+            let before = hits.len();
+            os::files::join(&mut hits, more(&query, &current));
+            if hits.len() > before && current() {
+                link.send(Msg::Files(query.clone(), hits.clone()));
             }
         }
     });
