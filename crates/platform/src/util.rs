@@ -244,6 +244,10 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
 
 /// Open anything the shell can open: a path, a link, `ms-settings:` pages.
 pub fn open(target: &str) -> bool {
+    // A page of the old control panel is not opened by itself.
+    if target.ends_with(".cpl") && !target.contains('\\') {
+        return run("control.exe", target, false);
+    }
     run(target, "", false)
 }
 pub fn run(target: &str, args: &str, admin: bool) -> bool {

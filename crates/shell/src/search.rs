@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, pages, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -32,6 +32,29 @@ const PAGES: &[(&str, &str, char)] = &[
     ("Taskbar", "ms-settings:taskbar", g::APPS),
     ("About this PC", "ms-settings:about", g::INFO),
 ];
+
+/// How many of the less common pages one question may bring, so that they do not crowd out the rest.
+const MORE_PAGES: usize = 5;
+
+fn glyph(kind: pages::Kind) -> char {
+    use pages::Kind::*;
+    match kind {
+        Screen => g::SCREEN,
+        Sound => g::SPEAKER,
+        Network => g::NETWORK,
+        Device => g::KEYBOARD,
+        App => g::APPS,
+        Look => g::BRUSH,
+        Account => g::PERSON,
+        Time => g::GLOBE,
+        Game => g::SPEED,
+        Access => g::ACCESS,
+        Privacy => g::SHIELD,
+        System => g::SETTINGS,
+        Update => g::RESTART,
+        Tool => g::WINDOW,
+    }
+}
 
 fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, score: i32) -> Hit {
     Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score }
@@ -143,9 +166,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).max(pages::score(q, name, pages::also(url))) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
+    }
+    let mut more: Vec<_> = pages::MORE.iter().filter_map(|p| Some((pages::score(q, p.1, p.2)?, p))).collect();
+    more.sort_by_key(|m| std::cmp::Reverse(m.0));
+    for (s, (kind, name, _, url)) in more.into_iter().take(MORE_PAGES) {
+        let (sub, what) = if *kind == pages::Kind::Tool { ("Windows", tr("App")) } else { (tr("Windows settings"), tr("Settings")) };
+        v.push(hit(name, sub, IconRef::Glyph(glyph(*kind)), what, Act::Url(url.to_string()), s - 50));
     }
     for w in &st.wins {
         if q.chars().count() >= 3 {
@@ -197,6 +226,12 @@ mod tests {
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");
+        assert_eq!(first("display"), "Display");
+        assert_eq!(first("advanced display"), "Advanced display");
+        assert_eq!(first("refresh rate"), "Advanced display");
+        assert_eq!(first("dark mode"), "Colours");
+        assert_eq!(first("device manager"), "Device Manager");
+        assert!(results(&st, "privacy").len() < 10);
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
     }

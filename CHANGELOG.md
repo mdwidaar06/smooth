@@ -3,6 +3,11 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1
+
+- Search finds about 140 more pages of Windows settings and classic tools, such as Advanced display, VPN, Device Manager and Control Panel.
+  Other words for them work too: `refresh rate`, `bitlocker`, `dark mode`.
+
 ## 0.6.0
 
 ### New
