@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.2
+
+- Search shows your files and folders among the first results. They used to end up below everything else, out of sight.
+- Files are found on the desktop and in Downloads, Documents, Pictures, Music, Videos and OneDrive, also when Windows has not indexed them.
+- Type `downloads`, `screenshots` or `trash` to open those folders.
+- "Check for updates" now looks for new versions of this edition of Smooth, not of the original.
+
 ## 0.6.1
 
 - Search finds about 140 more pages of Windows settings and classic tools, such as Advanced display, VPN, Device Manager and Control Panel.
