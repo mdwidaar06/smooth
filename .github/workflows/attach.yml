@@ -1,0 +1,35 @@
+name: attach
+# Puts the program of a finished build on a release that is already there, under a name of its own.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the finished ci run
+        required: true
+      tag:
+        description: Tag of the release
+        required: true
+      version:
+        description: Version of the program in that run
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - run: gh run download "$RUN" -n smooth-x64
+      - run: test "$(./smooth.exe --version | tr -d '\r')" = "Smooth $VERSION"
+      - run: mv smooth.exe "smooth-$VERSION.exe" && gh release upload "$TAG" "smooth-$VERSION.exe"
