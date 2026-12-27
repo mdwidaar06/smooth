@@ -1,29 +1,65 @@
 name: release
-# To publish the version that is in Cargo.toml: Actions, release, Run workflow, and leave the field empty.
-# It builds the program, makes the tag and the release, and puts the program on it.
+# A push to main with a new version in Cargo.toml publishes it: tests, builds, makes the tag and the release, and puts the
+# program on it. A version that has a tag, with or without a v, is left alone. The same by hand: Actions, release, Run workflow.
 on:
   push:
+    branches: [main]
     tags: ["v*", "[0-9]*"]
   workflow_dispatch:
     inputs:
       tag:
         description: Leave empty to publish the newest version (or the tag of a release that lacks its program)
         required: false
+      dry:
+        description: Only try it, publish nothing
+        type: boolean
+        default: false
 
 permissions: {}
 
 concurrency: release
 
 jobs:
-  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
-  build:
-    runs-on: windows-latest
+  check:
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.check.outputs.tag }}
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          sparse-checkout: |
+            Cargo.toml
+          sparse-checkout-cone-mode: false
+      # Of this workflow, also when an older tag is built.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: own
+          sparse-checkout: .github
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          GIVEN: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          DRY: ${{ inputs.dry }}
+        run: |
+          TAGS=$(git ls-remote --tags --refs origin | sed 's#.*refs/tags/##')
+          export TAGS
+          bash own/.github/release-check.sh
+
+  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
+  build:
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
     env:
-      GIVEN: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+      TAG: ${{ needs.check.outputs.tag }}
     defaults:
       run:
         shell: bash
@@ -32,12 +68,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.tag || github.sha }}
-      - name: Which version
-        id: tag
-        run: |
-          TAG="${GIVEN:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr -d '\r')}"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: The tag, the program and the changelog agree
         run: |
           v="${TAG#v}"
@@ -58,14 +88,15 @@ jobs:
 
   # Only this may write, and it runs nothing but the steps below.
   publish:
-    needs: build
+    needs: [check, build]
+    if: ${{ !inputs.dry }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.build.outputs.tag }}
-      GIVEN: ${{ inputs.tag }}
+      TAG: ${{ needs.check.outputs.tag }}
+      GIVEN: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,14 +108,13 @@ jobs:
           path: out
       - run: sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
-      # A release published on the website is there before the program is, and only lacks the files.
+      # A release published on the website is there before the program is, and only lacks the files. Nothing is ever replaced.
       - run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
-            # Without a tag given, a version that is out already stays as it is.
-            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$GIVEN" ]; then
+            if [ -z "$GIVEN" ] || gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx smooth.exe; then
               echo "::error::Version $TAG is published already"; exit 1
             fi
-            gh release upload "$TAG" out/smooth.exe out/SHA256SUMS.txt --clobber
+            gh release upload "$TAG" out/smooth.exe out/SHA256SUMS.txt
           else
             gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Smooth ${TAG#v}" --notes-file out/notes.md
           fi
