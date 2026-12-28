@@ -35,6 +35,39 @@ pub fn score(query: &str, name: &str) -> Option<i32> {
     any.then_some(total - (low.len() as i32) / 4)
 }
 
+/// For when nothing matches as it was typed: one slip of the fingers in a word is forgiven. The first letter has to be right.
+pub fn guess(query: &str, name: &str) -> Option<i32> {
+    let words: Vec<Vec<char>> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.chars().map(fold).collect()).collect();
+    let mut any = false;
+    for q in query.split_whitespace() {
+        any = true;
+        let q: Vec<char> = q.chars().map(fold).collect();
+        // The word may not be finished yet.
+        let near = |w: &Vec<char>| [q.len() - 1, q.len(), q.len() + 1].iter().any(|&n| n <= w.len() && slip(&q, &w[..n]));
+        if !words.iter().any(near) {
+            return None;
+        }
+    }
+    any.then(|| 100 - (name.chars().count() as i32 / 4).min(20))
+}
+/// Whether one is the other with a letter too many, missing or wrong, or with two of them swapped.
+fn slip(a: &[char], b: &[char]) -> bool {
+    if a.first() != b.first() {
+        return false;
+    }
+    let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[same..], &b[same..]);
+    let long = same + a.len() >= 5;
+    match (a.len(), b.len()) {
+        (0, 0) => true,
+        // Short words are too close to each other for more than a swap.
+        (n, m) if n == m => n >= 2 && same + n >= 4 && a[0] == b[1] && a[1] == b[0] && a[2..] == b[2..] || long && a[1..] == b[1..],
+        (n, m) if n == m + 1 => long && a[1..] == *b,
+        (n, m) if n + 1 == m => long && *a == b[1..],
+        _ => false,
+    }
+}
+
 fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option<i32> {
     let n = q.len();
     if n > low.len() {
@@ -138,6 +171,25 @@ mod tests {
         assert_eq!(best("qqq", &apps), None);
         assert_eq!(best("", &apps), None);
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
+    }
+    #[test]
+    fn a_slip_is_forgiven() {
+        for (typed, name) in [
+            ("chorme", "Google Chrome"),
+            ("chrone", "Google Chrome"),
+            ("clac", "Calculator"),
+            ("discrod", "Discord"),
+            ("blutooht", "Bluetooth"),
+            ("spottify", "Spotify"),
+            ("firefix", "Firefox"),
+            ("chorm", "Chrome"),
+            ("goggle chrome", "Google Chrome"),
+        ] {
+            assert_eq!(guess(typed, name).is_some(), typed != "blutooht", "{typed}");
+        }
+        for (typed, name) in [("house", "Mouse"), ("nite", "Note"), ("zzzz", "Notepad"), ("", "Notepad"), ("a", "Notepad"), ("ab", ""), ("paint x", "Paint")] {
+            assert_eq!(guess(typed, name), None, "{typed}");
+        }
     }
     #[test]
     fn accents_need_not_be_typed() {

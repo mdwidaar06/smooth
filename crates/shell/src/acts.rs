@@ -277,6 +277,7 @@ impl App {
             Act::Submit(f) => self.submit(f),
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
+                    self.learn(&h);
                     self.act(h.act, at);
                 }
             }
@@ -538,6 +539,14 @@ impl App {
             return true;
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
+    }
+    /// What was chosen in the search comes sooner the next time.
+    pub fn learn(&mut self, h: &Hit) {
+        if let Some(k) = crate::search::habit(h) {
+            self.st.habits.note(k, util::now());
+            self.unsaved.habits = true;
+            self.after(Tick::Save, 2000);
+        }
     }
     fn copy_code(&self, t: &str) -> bool {
         self.run.hands_off || clipboard::write_secret(self.link_host(), t)

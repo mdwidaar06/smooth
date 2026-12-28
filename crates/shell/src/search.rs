@@ -117,11 +117,23 @@ fn file_score(query: &str, name: &str) -> i32 {
     let stem = name.rsplit_once('.').map_or(name, |n| n.0);
     search::score(query, name).max(search::score(query, stem)).map_or(60, |s| (s - 60).max(60))
 }
-pub fn file_hit(f: &smooth_platform::files::Hit, query: &str) -> Hit {
+/// What a result is remembered by: apps, files, folders and pages of settings. Not what was typed for the web.
+pub fn habit(h: &Hit) -> Option<&str> {
+    match &h.act {
+        Act::Launch(id) => Some(id),
+        Act::Url(u) if !u.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("http")) => Some(u),
+        _ => None,
+    }
+}
+fn with_habit(st: &State, mut h: Hit) -> Hit {
+    h.score += habit(&h).map_or(0, |k| st.habits.bonus(k, smooth_platform::util::now()));
+    h
+}
+pub fn file_hit(st: &State, f: &smooth_platform::files::Hit, query: &str) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), file_score(query, &f.name));
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
-    h
+    with_habit(st, h)
 }
 
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
@@ -142,8 +154,32 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
+    let fixed = v.len();
+    named(st, q, search::score, &mut v);
+    if v.len() == fixed {
+        named(st, q, search::guess, &mut v);
+    }
+    for w in &st.wins {
+        if q.chars().count() >= 3 {
+            if let Some(s) = search::score(q, &w.title).filter(|s| *s > 100) {
+                let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
+                v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
+            }
+        }
+    }
+    if let Some(u) = search::as_url(q) {
+        v.push(hit(q, tr("Open in the browser"), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 940));
+    }
+    let e = st.cfg.search.engine;
+    v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
+    v = v.into_iter().map(|h| with_habit(st, h)).collect();
+    sort(&mut v);
+    v
+}
+/// Whatever goes by a name. `score` says how well one fits.
+fn named(st: &State, q: &str, score: fn(&str, &str) -> Option<i32>, v: &mut Vec<Hit>) {
     for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
+        if let Some(s) = score(q, &a.name) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
             v.push(app_hit(st, &a.id, s + known));
@@ -168,41 +204,28 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = score(q, tr(name)).max(score(q, name)) {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).max(pages::score(q, name, pages::also(url))) {
+        if let Some(s) = score(q, tr(name)).max(score(q, name)).max(pages::score(q, name, pages::also(url))) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
     }
-    let mut more: Vec<_> = pages::MORE.iter().filter_map(|p| Some((pages::score(q, p.1, p.2)?, p))).collect();
+    // Of these an ordinary match has to be a good one, or every page would turn up for everything.
+    let guess = |name: &str| score(q, name).filter(|s| *s <= 100 && search::score(q, name).is_none());
+    let mut more: Vec<_> = pages::MORE.iter().filter_map(|p| Some((pages::score(q, p.1, p.2).or_else(|| guess(p.1))?, p))).collect();
     more.sort_by_key(|m| std::cmp::Reverse(m.0));
     for (s, (kind, name, _, url)) in more.into_iter().take(MORE_PAGES) {
         let (sub, what) = if *kind == pages::Kind::Tool { ("Windows", tr("App")) } else { (tr("Windows settings"), tr("Settings")) };
         v.push(hit(name, sub, IconRef::Glyph(glyph(*kind)), what, Act::Url(url.to_string()), s - 50));
     }
     for (name, also, at) in pages::FOLDERS {
-        if let Some(s) = pages::score(q, name, also) {
+        if let Some(s) = pages::score(q, name, also).or_else(|| guess(name)) {
             v.push(hit(name, "Windows", IconRef::Glyph(g::FOLDER), tr("Folder"), Act::Url(at.to_string()), s - 40));
         }
     }
-    for w in &st.wins {
-        if q.chars().count() >= 3 {
-            if let Some(s) = search::score(q, &w.title).filter(|s| *s > 100) {
-                let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
-                v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
-            }
-        }
-    }
-    if let Some(u) = search::as_url(q) {
-        v.push(hit(q, tr("Open in the browser"), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 940));
-    }
-    let e = st.cfg.search.engine;
-    v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
-    sort(&mut v);
-    v
 }
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
@@ -303,7 +326,7 @@ mod tests {
         st.apps.push(smooth_platform::apps::App { id: "budget".into(), name: "Budget".into(), ..Default::default() });
         let with = |q: &str, name: &str| {
             let mut v = results(&st, q);
-            v.push(file_hit(&smooth_platform::files::Hit { name: name.into(), path: format!(r"C:\{name}"), folder: false }, q));
+            v.push(file_hit(&st, &smooth_platform::files::Hit { name: name.into(), path: format!(r"C:\{name}"), folder: false }, q));
             sort(&mut v);
             v.into_iter().map(|h| h.title).collect::<Vec<_>>()
         };
@@ -318,10 +341,38 @@ mod tests {
         }
     }
     #[test]
+    fn what_is_opened_often_comes_first() {
+        let mut st = state();
+        let first = |st: &State, q: &str| results(st, q)[0].title.clone();
+        let before = first(&st, "not");
+        let other = if before == "Notepad" { "Notion" } else { "Notepad" };
+        let h = results(&st, "not").into_iter().find(|h| h.title == other).unwrap();
+        st.habits.note(habit(&h).unwrap(), smooth_platform::util::now());
+        assert_eq!(first(&st, "not"), other);
+        // Not before one that was typed in full.
+        (0..99).for_each(|_| st.habits.note(&other.to_lowercase(), smooth_platform::util::now()));
+        assert_eq!(first(&st, &before), before);
+        // A file as well, and nothing of what is searched on the web.
+        let f = smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false };
+        let was = file_hit(&st, &f, "not").score;
+        st.habits.note(&f.path, smooth_platform::util::now());
+        assert!(file_hit(&st, &f, "not").score > was);
+        for q in ["how tall is it", "yt lofi", "HTTPS://example.com"] {
+            assert!(results(&st, q).iter().all(|h| habit(h).is_none()), "{q}");
+        }
+    }
+    #[test]
+    fn a_slip_still_finds_it() {
+        let st = state();
+        for (q, name) in [("claculator", "Calculator"), ("notrpad", "Notepad"), ("downlaods", "Downloads"), ("blutetooth", "Bluetooth and devices")] {
+            assert_eq!(results(&st, q)[0].title, name, "{q}");
+        }
+    }
+    #[test]
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();
         let mut prev = results(&st, "notep");
-        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }, "notep"));
+        prev.push(file_hit(&st, &smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }, "notep"));
         st.apps.retain(|a| a.id != "notepad");
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));
