@@ -3,6 +3,40 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.2
+
+Everything from versions 0.7.0 and 0.7.1 of the original Smooth is in here, together with what this edition had already. Most of
+the new things are off until you switch them on, so Smooth looks as before.
+
+### Search
+
+- Search remembers what you chose for the same letters, and still counts what you open most.
+- The extra pages of Windows settings, your folders and your files are found as before, and no page is listed twice.
+- Programs are found by the name of their file, such as `regedit`.
+- Count with days: "today + 90" or "24.12. - today".
+- If the program Everything is running, it can find the files on all disks. Off until you switch it on in the settings.
+
+### New
+
+- The settings have a search field.
+- The bar can stand at the left or the right edge, have a left and a right end, or be laid out as in Windows.
+- Start has folders, three sizes and three places to open. Win+X opens the tools of Windows.
+- Apps on the bar show badges and how far a copy is, and take files you drop on them.
+- Batteries of Bluetooth devices, the graphics card, virtual desktops and a recycle bin can be on the bar.
+- The pill can show the words of the song, a finished download, Caps Lock, and a reminder before an event.
+- Copy the text out of a picture, or show a link as a QR code.
+- The clipboard list is encrypted on the disk, and leaves out text that looks like an access key.
+- A calendar panel, a stopwatch, and the weather hour by hour.
+- Smooth works with touch, saves energy when Windows does, and speaks 40 languages.
+- Settings can be kept in a file for another PC.
+
+### Fixed
+
+- Notifications show in the pill at once, and a click on one of Discord leads to the chat it is about.
+- Maximised windows follow when the bar moves.
+
+The full list is in the [news of the original](https://github.com/fursonek/smooth/blob/main/CHANGELOG.md).
+
 ## 0.6.3
 
 ### Search
