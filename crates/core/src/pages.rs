@@ -1,6 +1,6 @@
 //! Pages of Windows settings beyond the main ones, and the classic tools, with words people type for them.
 //! The addresses are those Microsoft documents for `ms-settings:`. A page the computer has no use for opens the start of the settings.
-use crate::search::{self, fold};
+use crate::search::{self, plain};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -29,13 +29,11 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (Screen, "Default graphics settings", "gpu hags hardware accelerated scheduling", "ms-settings:display-advancedgraphics-default"),
     (Screen, "Projecting to this PC", "miracast wireless display cast", "ms-settings:project"),
     (Screen, "Video playback", "hdr streaming video enhance", "ms-settings:videoplayback"),
-    (Sound, "Volume mixer", "app volume audio output", "ms-settings:apps-volume"),
     (Sound, "Sound devices", "audio speakers headphones microphone", "ms-settings:sound-devices"),
     (Sound, "Default microphone", "input audio mic properties", "ms-settings:sound-defaultinputproperties"),
     (Sound, "Default audio output", "speakers headphones sound properties", "ms-settings:sound-defaultoutputproperties"),
     (Network, "Advanced network settings", "adapter reset internet", "ms-settings:network-advancedsettings"),
     (Network, "Network status", "internet connection properties ip address", "ms-settings:network-status"),
-    (Network, "VPN", "virtual private network", "ms-settings:network-vpn"),
     (Network, "Proxy", "internet server", "ms-settings:network-proxy"),
     (Network, "Ethernet", "lan cable wired network dns ip address", "ms-settings:network-ethernet"),
     (Network, "Mobile hotspot", "tethering share internet wifi", "ms-settings:network-mobilehotspot"),
@@ -45,26 +43,21 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (Network, "Dial-up", "modem", "ms-settings:network-dialup"),
     (Device, "Connected devices", "peripherals", "ms-settings:connecteddevices"),
     (Device, "Cameras", "webcam", "ms-settings:camera"),
-    (Device, "Touchpad", "trackpad gestures scrolling", "ms-settings:devices-touchpad"),
     (Device, "Touch", "touchscreen gestures", "ms-settings:devices-touch"),
     (Device, "Pen and Windows Ink", "stylus", "ms-settings:pen"),
     (Device, "Typing", "autocorrect spelling keyboard suggestions", "ms-settings:typing"),
     (Device, "USB", "notifications charging", "ms-settings:usb"),
     (Device, "AutoPlay", "usb drive memory card", "ms-settings:autoplay"),
     (Device, "Phone Link", "mobile devices android iphone", "ms-settings:mobile-devices"),
-    (App, "Optional features", "windows components install add", "ms-settings:optionalfeatures"),
     (App, "Apps for websites", "links open", "ms-settings:appsforwebsites"),
     (Look, "Personalization", "personalisation customize customise theme", "ms-settings:personalization"),
     (Look, "Themes", "dark mode light desktop icons cursor", "ms-settings:themes"),
-    (Look, "Lock screen", "screensaver screen saver timeout picture", "ms-settings:lockscreen"),
     (Look, "Start menu", "personalization layout", "ms-settings:personalization-start"),
     (Look, "Folders on Start", "start menu documents downloads", "ms-settings:personalization-start-places"),
-    (Look, "Fonts", "text typeface install", "ms-settings:fonts"),
     (Look, "Dynamic Lighting", "rgb led", "ms-settings:personalization-lighting"),
     (Look, "Text input", "emoji keyboard theme", "ms-settings:personalization-textinput"),
     (Look, "Touch keyboard", "on-screen osk", "ms-settings:personalization-touchkeyboard"),
     (Look, "Device usage", "gaming school creativity", "ms-settings:deviceusage"),
-    (Account, "Sign-in options", "password pin windows hello fingerprint face login", "ms-settings:signinoptions"),
     (Account, "Email and accounts", "mail account add", "ms-settings:emailandaccounts"),
     (Account, "Family and other users", "add user account child", "ms-settings:otherusers"),
     (Account, "Access work or school", "domain organization account", "ms-settings:workplace"),
@@ -117,7 +110,6 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (Privacy, "File system privacy", "permission access", "ms-settings:privacy-broadfilesystemaccess"),
     (Privacy, "Search permissions", "safesearch cloud history", "ms-settings:search-permissions"),
     (Privacy, "Searching Windows", "index indexing", "ms-settings:search"),
-    (System, "Notifications", "do not disturb alerts banners", "ms-settings:notifications"),
     (System, "Focus assist", "do not disturb quiet hours", "ms-settings:quiethours"),
     (System, "Multitasking", "snap windows alt tab virtual desktops", "ms-settings:multitasking"),
     (System, "Clipboard settings", "history sync copy paste", "ms-settings:clipboard"),
@@ -131,12 +123,10 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (System, "Cleanup recommendations", "storage free space temporary files", "ms-settings:storagerecommendations"),
     (System, "Disks and volumes", "partition format drive ssd", "ms-settings:disksandvolumes"),
     (System, "Where new content is saved", "default save locations drive", "ms-settings:savelocations"),
-    (System, "Device encryption", "bitlocker", "ms-settings:deviceencryption"),
     (System, "Activation", "license licence product key", "ms-settings:activation"),
     (System, "For developers", "developer mode", "ms-settings:developers"),
     (System, "Find my device", "lost location", "ms-settings:findmydevice"),
     (System, "Kiosk", "assigned access", "ms-settings:assignedaccess"),
-    (Update, "Recovery", "reset this pc go back advanced startup reinstall", "ms-settings:recovery"),
     (Update, "Troubleshoot", "fix problems troubleshooter", "ms-settings:troubleshoot"),
     (Update, "Update history", "windows uninstall updates", "ms-settings:windowsupdate-history"),
     (Update, "Optional updates", "windows drivers", "ms-settings:windowsupdate-optionalupdates"),
@@ -144,25 +134,14 @@ pub const MORE: &[(Kind, &str, &str, &str)] = &[
     (Update, "Active hours", "windows update restart", "ms-settings:windowsupdate-activehours"),
     (Update, "Delivery optimization", "windows update bandwidth", "ms-settings:delivery-optimization"),
     (Update, "Windows Insider Program", "beta preview dev", "ms-settings:windowsinsider"),
-    (Tool, "Control Panel", "classic settings", "control.exe"),
-    (Tool, "Device Manager", "drivers hardware", "devmgmt.msc"),
-    (Tool, "Disk Management", "partition format drive volume", "diskmgmt.msc"),
-    (Tool, "Services", "background windows", "services.msc"),
-    (Tool, "Event Viewer", "logs errors crash", "eventvwr.msc"),
-    (Tool, "Task Scheduler", "scheduled", "taskschd.msc"),
-    (Tool, "Computer Management", "admin tools", "compmgmt.msc"),
     (Tool, "System Information", "msinfo specs hardware", "msinfo32.exe"),
     (Tool, "System Configuration", "msconfig boot safe mode", "msconfig.exe"),
     (Tool, "Resource Monitor", "cpu memory disk network", "resmon.exe"),
     (Tool, "DirectX Diagnostic Tool", "dxdiag graphics", "dxdiag.exe"),
     (Tool, "Disk Cleanup", "free space temporary files", "cleanmgr.exe"),
-    (Tool, "Network connections", "adapter dns ip ethernet classic", "ncpa.cpl"),
-    (Tool, "Power options", "power plan classic", "powercfg.cpl"),
     (Tool, "Sound control panel", "playback recording devices classic", "mmsys.cpl"),
     (Tool, "Programs and Features", "uninstall classic", "appwiz.cpl"),
     (Tool, "Mouse properties", "pointer precision acceleration classic", "main.cpl"),
-    (Tool, "Advanced system settings", "environment variables performance virtual memory page file", "SystemPropertiesAdvanced.exe"),
-    (Tool, "System protection", "restore point", "SystemPropertiesProtection.exe"),
 ];
 
 /// Folders everybody has. Windows knows where they are, also when they were moved.
@@ -201,6 +180,27 @@ const ALSO: &[(&str, &str)] = &[
     ("windowsdefender:", "antivirus virus defender firewall"),
     ("ms-settings:nightlight", "blue light warm"),
     ("ms-settings:about", "specs ram processor rename windows version system"),
+    ("ms-settings:apps-volume", "app volume audio output"),
+    ("ms-settings:network-vpn", "virtual private network"),
+    ("ms-settings:devices-touchpad", "trackpad gestures scrolling"),
+    ("ms-settings:optionalfeatures", "windows components install add"),
+    ("ms-settings:lockscreen", "screensaver screen saver timeout picture"),
+    ("ms-settings:fonts", "text typeface install"),
+    ("ms-settings:signinoptions", "password pin windows hello fingerprint face login"),
+    ("ms-settings:notifications", "do not disturb alerts banners"),
+    ("ms-settings:deviceencryption", "bitlocker"),
+    ("ms-settings:recovery", "reset this pc go back advanced startup reinstall"),
+    ("control.exe", "classic settings"),
+    ("devmgmt.msc", "drivers hardware"),
+    ("diskmgmt.msc", "partition format drive volume"),
+    ("services.msc", "background windows"),
+    ("eventvwr.msc", "logs errors crash"),
+    ("taskschd.msc", "scheduled"),
+    ("compmgmt.msc", "admin tools"),
+    ("shell:::{7007ACC7-3202-11D1-AAD2-00805FC1270E}", "adapter dns ip ethernet classic"),
+    ("shell:::{025A5937-A6BE-4686-A844-36FE4BEC8B6D}", "power plan classic"),
+    ("SystemPropertiesAdvanced.exe", "environment variables performance virtual memory page file"),
+    ("SystemPropertiesProtection.exe", "restore point"),
 ];
 pub fn also(url: &str) -> &'static str {
     ALSO.iter().find(|a| a.0 == url).map_or("", |a| a.1)
@@ -213,17 +213,20 @@ pub fn score(query: &str, name: &str, also: &str) -> Option<i32> {
     if query.trim().chars().count() < 2 {
         return None;
     }
-    let by_name = search::score(query, name).filter(|s| *s > 400);
-    let low = |s: &str| s.chars().map(fold).collect::<String>();
-    let all: Vec<String> = name.split_whitespace().chain(also.split_whitespace()).map(low).collect();
+    let by_name = search::score_exact(query, name).filter(|s| *s > 400);
+    let all: Vec<String> = name.split_whitespace().chain(also.split_whitespace()).map(plain).collect();
     let (mut n, mut sum) = (0, 0);
-    let by_word = query.split_whitespace().map(low).try_for_each(|q| {
+    let by_word = query.split_whitespace().map(plain).try_for_each(|q| {
         let whole = all.contains(&q);
         n += 1;
         sum += if whole { 560 } else { 480 };
         (whole || q.chars().count() >= 3 && all.iter().any(|w| w.starts_with(&q))).then_some(())
     });
     by_name.max(by_word.filter(|_| n > 0).map(|_| sum / n))
+}
+/// Whether the name is meant, but for a slip of the fingers.
+pub fn slipped(query: &str, name: &str) -> bool {
+    search::score_exact(query, name).is_none() && search::score(query, name).is_some()
 }
 
 #[cfg(test)]
@@ -241,10 +244,8 @@ mod tests {
             ("advanced display info", "Advanced display"),
             ("refresh rate", "Advanced display"),
             ("hz", "Advanced display"),
-            ("vpn", "VPN"),
-            ("bitlocker", "Device encryption"),
-            ("device man", "Device Manager"),
-            ("environment variables", "Advanced system settings"),
+            ("msconfig", "System Configuration"),
+            ("rdp", "Remote Desktop"),
             ("game mode", "Game Mode"),
         ] {
             assert_eq!(best(q), page, "{q}");
@@ -252,6 +253,7 @@ mod tests {
         assert_eq!([best(""), best("  "), best("zzzz"), best("x")], [""; 4]);
         assert!(score("uninstall", "Installed apps", also("ms-settings:appsfeatures")).is_some());
         assert!(score("notepad", "Notifications", "").is_none());
+        assert!(slipped("downlaods", "Downloads") && !slipped("downloads", "Downloads") && !slipped("zzzz", "Downloads"));
     }
     #[test]
     fn every_page_is_there_once() {
