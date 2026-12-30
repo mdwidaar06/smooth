@@ -66,6 +66,9 @@ pub fn tool(name: &str) -> Option<(char, &'static str, Act)> {
     Some((*glyph, tr(name), Act::Url(to)))
 }
 
+/// What the page "Display" is called too, although a page of its own has it: "Advanced display".
+const ELSEWHERE: &str = "refresh rate";
+
 /// How many of the less common pages one question may bring, so that they do not crowd out the rest.
 const MORE_PAGES: usize = 5;
 
@@ -254,7 +257,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         let found = |q: &str| {
             // Exactly, and more than letters here and there: there are many of them.
             let enough = 230 * q.split_whitespace().count() as i32;
-            let called = [*also, tr(also)].into_iter().flat_map(|w| w.split(", ")).filter_map(|w| search::score_exact(q, w)).max().filter(|s| *s > enough);
+            let called = [*also, tr(also)].into_iter().flat_map(|w| w.split(", ")).filter(|w| *w != ELSEWHERE).filter_map(|w| search::score_exact(q, w)).max().filter(|s| *s > enough);
             let file = tool.then(|| search::program_score(q, url)).flatten();
             search::score(q, tr(name)).max(search::score(q, name)).max(called.map(|s| s - 25)).max(file).max(pages::score(q, name, pages::also(url)))
         };
